@@ -152,7 +152,7 @@ def test_tag_pins_exact_ancestor_after_main_advances(repo: Path, route: str) -> 
     tag = tag_for(repo, target, route=route)
     main = commit(repo, "Subsequent change on main")
     result = validate_tag(repo, tag, "refs/heads/main", target)
-    assert result == {"sha": target, "route": route, "main": main}
+    assert result == {"sha": target, "route": route, "main": main, "version": "1"}
     tag_oid = git(repo, "rev-parse", f"refs/tags/{tag}")
     assert validate_tag(repo, tag, "refs/heads/main", tag_oid) == result
 
@@ -180,6 +180,7 @@ def test_fetched_tag_keeps_annotation_when_checkout_ref_is_lightweight(repo: Pat
 
     other = tag_for(repo, sha, route="deploy")
     git(repo, "push", "origin", f"refs/tags/{other}")
+    git(repo, "tag", "-d", other)
     git(repo, "fetch", "--no-tags", "origin", f"refs/tags/*:{prefix}/*")
     with pytest.raises(CheckError, match="version v1 is shared"):
         validate_tag(repo, tag, "refs/heads/main", sha, prefix)

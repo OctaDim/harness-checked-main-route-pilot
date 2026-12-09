@@ -88,7 +88,7 @@ def validate_tag(
         other = TAG.fullmatch(name)
         if name != tag and other is not None and other["version"] == match["version"]:
             raise CheckError(f"Release version v{match['version']} is shared with {name}")
-    return {"sha": target, "route": match["route"], "main": main_sha}
+    return {"sha": target, "route": match["route"], "main": main_sha, "version": match["version"]}
 
 
 def require_success(outcomes: dict, tests: list[str], sha: str) -> None:

@@ -12,6 +12,7 @@ jobs:
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
       route: ${{ steps.tag.outputs.route }}
+      version: ${{ steps.tag.outputs.version }}
       digest: ${{ steps.payload.outputs.digest }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -27,7 +28,8 @@ jobs:
             refs/remotes/origin/main "$GITHUB_SHA" --tag-prefix refs/pilot/release-tags)
           sha=$(jq -er '.sha' <<< "$verified")
           route=$(jq -er '.route' <<< "$verified")
-          printf 'sha=%s\nroute=%s\n' "$sha" "$route" >> "$GITHUB_OUTPUT"
+          version=$(jq -er '.version' <<< "$verified")
+          printf 'sha=%s\nroute=%s\nversion=%s\n' "$sha" "$route" "$version" >> "$GITHUB_OUTPUT"
           test "$(git rev-parse HEAD)" = "$sha"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
@@ -69,14 +71,14 @@ jobs:
       - id: receipt
         env:
           SHA: ${{ needs.build.outputs.sha }}
+          VERSION: ${{ needs.build.outputs.version }}
           DIGEST: ${{ needs.build.outputs.digest }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         run: |
           test -n "$ARTIFACT_ID"
           python3 acceptance/route_checks.py artifact artifact/payload.txt "$SHA" "$DIGEST"
-          if [[ -f .pilot-staging-fails ]]; then
-            read -r failure_version < .pilot-staging-fails
-            if [[ "$GITHUB_REF_NAME" == *-"$failure_version"-* ]]; then exit 1; fi
+          if [[ -f .pilot-staging-fails ]] && [[ "$(<.pilot-staging-fails)" == "v$VERSION" ]]; then
+            exit 1
           fi
           jq -n --arg sha "$SHA" --arg digest "$DIGEST" --arg artifact "$ARTIFACT_ID" \
             --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
