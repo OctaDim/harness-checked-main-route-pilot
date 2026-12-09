@@ -21,8 +21,10 @@ jobs:
           persist-credentials: false
       - id: tag
         run: |
+          git fetch --no-tags origin 'refs/heads/main:refs/remotes/origin/main' \
+            'refs/tags/*:refs/pilot/release-tags/*'
           verified=$(python3 acceptance/route_checks.py tag "$GITHUB_REF_NAME" \
-            refs/remotes/origin/main "$GITHUB_SHA")
+            refs/remotes/origin/main "$GITHUB_SHA" --tag-prefix refs/pilot/release-tags)
           sha=$(jq -er '.sha' <<< "$verified")
           route=$(jq -er '.route' <<< "$verified")
           printf 'sha=%s\nroute=%s\n' "$sha" "$route" >> "$GITHUB_OUTPUT"
@@ -72,7 +74,10 @@ jobs:
         run: |
           test -n "$ARTIFACT_ID"
           python3 acceptance/route_checks.py artifact artifact/payload.txt "$SHA" "$DIGEST"
-          if [[ -f .pilot-staging-fails ]]; then exit 1; fi
+          if [[ -f .pilot-staging-fails ]]; then
+            read -r failure_version < .pilot-staging-fails
+            if [[ "$GITHUB_REF_NAME" == *-"$failure_version"-* ]]; then exit 1; fi
+          fi
           jq -n --arg sha "$SHA" --arg digest "$DIGEST" --arg artifact "$ARTIFACT_ID" \
             --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
             '{sha:$sha,digest:$digest,artifact_id:$artifact,run:$run,attempt:$attempt}' \

@@ -165,6 +165,26 @@ def test_tag_rejects_missing_or_wrong_marker(repo: Path, message: str) -> None:
         validate_tag(repo, tag, "refs/heads/main", target)
 
 
+def test_fetched_tag_keeps_annotation_when_checkout_ref_is_lightweight(repo: Path) -> None:
+    sha = commit_id(repo, "main")
+    tag = tag_for(repo, sha)
+    git(repo, "push", "origin", f"refs/tags/{tag}")
+    git(repo, "tag", "-d", tag)
+    git(repo, "tag", tag, sha)
+    with pytest.raises(CheckError, match="annotated"):
+        validate_tag(repo, tag, "refs/heads/main", sha)
+
+    prefix = "refs/pilot/release-tags"
+    git(repo, "fetch", "--no-tags", "origin", f"refs/tags/*:{prefix}/*")
+    assert validate_tag(repo, tag, "refs/heads/main", sha, prefix)["sha"] == sha
+
+    other = tag_for(repo, sha, route="deploy")
+    git(repo, "push", "origin", f"refs/tags/{other}")
+    git(repo, "fetch", "--no-tags", "origin", f"refs/tags/*:{prefix}/*")
+    with pytest.raises(CheckError, match="version v1 is shared"):
+        validate_tag(repo, tag, "refs/heads/main", sha, prefix)
+
+
 def test_tag_rejects_lightweight_tag_and_wrong_event(repo: Path) -> None:
     target = commit_id(repo, "main")
     tag = f"deploy-2026-12-09-v1-{target}"
