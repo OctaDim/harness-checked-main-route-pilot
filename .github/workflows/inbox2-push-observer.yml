@@ -24,13 +24,7 @@ jobs:
               "before": event["before"],
               "after": event["after"],
               "created": event["created"],
-              "commits": [
-                  {
-                      "sha": commit["id"],
-                      "paths": sorted(set(commit["added"] + commit["modified"] + commit["removed"])),
-                  }
-                  for commit in event["commits"]
-              ],
+              "commits": [commit["id"] for commit in event["commits"]],
           }
           record = "PUSH_OBSERVED " + json.dumps(payload, sort_keys=True)
           print(record)

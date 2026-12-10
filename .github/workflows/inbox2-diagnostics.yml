@@ -22,10 +22,12 @@ jobs:
           with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
               event = json.load(source)
           assert event["after"] == os.environ["GITHUB_SHA"]
-          files = set(event["head_commit"]["added"] + event["head_commit"]["modified"])
-          scenarios = {"ci-pilot/diagnostics-success.txt": "success", "ci-pilot/diagnostics-failure.txt": "failure"}
-          assert len(files) == 1
-          print(scenarios[files.pop()])
+          case = event["head_commit"]["message"].splitlines()[0]
+          scenarios = {
+              "Exercise the diagnostic success case": "success",
+              "Exercise the diagnostic failure case": "failure",
+          }
+          print(scenarios[case])
           PY
           )
           work=$(mktemp -d "$RUNNER_TEMP/inbox2-diagnostics.XXXXXXXX")
