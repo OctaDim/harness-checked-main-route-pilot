@@ -1,0 +1,24 @@
+name: INBOX 2 filtered CI
+on:
+  push:
+    branches: [octadim/inbox2-ci-probe-20261211]
+    paths-ignore:
+      - 'harness/common/inbox/**'
+      - 'harness/project/inbox/**'
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify the revision received by CI
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              event = json.load(source)
+          assert event["after"] == os.environ["GITHUB_SHA"]
+          print("FILTERED_CI sha=" + os.environ["GITHUB_SHA"])
+          PY

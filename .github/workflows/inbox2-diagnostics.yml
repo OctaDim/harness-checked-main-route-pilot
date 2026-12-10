@@ -1,0 +1,64 @@
+name: INBOX 2 build diagnostics
+on:
+  push:
+    branches: [octadim/inbox2-ci-probe-20261211]
+    paths:
+      - ci-pilot/diagnostics-success.txt
+      - ci-pilot/diagnostics-failure.txt
+permissions: {}
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Build and run a temporary diagnostic bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          scenario=$(python3 - <<'PY'
+          import json
+          import os
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              event = json.load(source)
+          assert event["after"] == os.environ["GITHUB_SHA"]
+          files = set(event["head_commit"]["added"] + event["head_commit"]["modified"])
+          scenarios = {"ci-pilot/diagnostics-success.txt": "success", "ci-pilot/diagnostics-failure.txt": "failure"}
+          assert len(files) == 1
+          print(scenarios[files.pop()])
+          PY
+          )
+          work=$(mktemp -d "$RUNNER_TEMP/inbox2-diagnostics.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -- "$work/app"
+          cat > "$work/app/__main__.py" <<'PY'
+          import sys
+
+          if "--fail" in sys.argv:
+              print("Synthetic workload requested a controlled failure")
+              sys.exit(23)
+          print("Synthetic workload completed")
+          PY
+          python3 -m zipapp "$work/app" -o "$work/pilot.pyz"
+          test -s "$work/pilot.pyz"
+          digest=$(sha256sum "$work/pilot.pyz")
+          digest=${digest%% *}
+          start=$SECONDS
+          outcome=0
+          if [ "$scenario" = failure ]; then
+            python3 "$work/pilot.pyz" --fail || outcome=$?
+          else
+            python3 "$work/pilot.pyz" || outcome=$?
+          fi
+          elapsed=$((SECONDS - start))
+          rm -f -- "$work/pilot.pyz"
+          test ! -e "$work/pilot.pyz"
+          cpu=$(nproc)
+          ram=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+          disk=$(df -Pk "$RUNNER_TEMP" | awk 'NR == 2 {print $4}')
+          {
+            printf '# Diagnostic build report\n\n'
+            printf 'DIAG_RESULT scenario=%s sha=%s runner=%s executor=%s vcpu=%s ram_kib=%s free_disk_kib=%s elapsed_seconds=%s exit=%s bundle_sha256=%s bundle_removed=yes\n' \
+              "$scenario" "$GITHUB_SHA" "ubuntu-24.04" "$RUNNER_OS/$RUNNER_ARCH" "$cpu" "$ram" "$disk" "$elapsed" "$outcome" "$digest"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$outcome"

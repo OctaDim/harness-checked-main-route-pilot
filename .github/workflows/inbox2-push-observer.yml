@@ -1,0 +1,39 @@
+name: INBOX 2 push observer
+on:
+  push:
+    branches: [octadim/inbox2-ci-probe-20261211]
+permissions: {}
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Record the received push
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              event = json.load(source)
+          assert event["after"] == os.environ["GITHUB_SHA"]
+          assert event["ref"] == os.environ["GITHUB_REF"]
+          payload = {
+              "event": os.environ["GITHUB_EVENT_NAME"],
+              "ref": event["ref"],
+              "before": event["before"],
+              "after": event["after"],
+              "created": event["created"],
+              "commits": [
+                  {
+                      "sha": commit["id"],
+                      "paths": sorted(set(commit["added"] + commit["modified"] + commit["removed"])),
+                  }
+                  for commit in event["commits"]
+              ],
+          }
+          record = "PUSH_OBSERVED " + json.dumps(payload, sort_keys=True)
+          print(record)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("# Push observed\n\n" + record + "\n")
+          PY
